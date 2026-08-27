@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Home Loan Strategy Lab — MaxGain vs Prepay vs Invest</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#0b0f14; --panel:#121821; --panel2:#161d28; --border:#232c3a;
+    --text:#e8edf4; --sub:#8ea0b8; --muted:#5c6b81;
+    --c1:#4fd1c5; /* maxgain foreclose */
+    --c2:#f6ad55; /* prepay */
+    --c3:#7c9dfc; /* invest instead */
+    --c4:#f56565; /* never foreclose */
+    --good:#48d597; --bad:#f56565; --warn:#f6ad55;
+    --radius:12px;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,-apple-system,sans-serif;line-height:1.4;}
+  header{padding:22px 28px;border-bottom:1px solid var(--border);background:linear-gradient(180deg,#101620,#0b0f14);}
+  header h1{margin:0 0 4px;font-size:22px;font-weight:700;letter-spacing:.2px;}
+  header p{margin:0;color:var(--sub);font-size:13.5px;}
+  .layout{display:grid;grid-template-columns:340px 1fr;gap:0;min-height:calc(100vh - 78px);}
+  .inputs{border-right:1px solid var(--border);padding:20px;overflow-y:auto;max-height:calc(100vh - 78px);position:sticky;top:0;background:var(--panel);}
+  .main{padding:22px 26px;overflow-y:auto;}
+  .group{margin-bottom:18px;background:var(--panel2);border:1px solid var(--border);border-radius:var(--radius);padding:14px 14px 6px;}
+  .group h3{margin:0 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--sub);font-weight:700;}
+  .field{margin-bottom:10px;}
+  .field label{display:flex;justify-content:space-between;font-size:12.5px;color:var(--sub);margin-bottom:3px;}
+  .field label span.val{color:var(--text);font-weight:600;}
+  .field input[type=number], .field input[type=range], .field input[type=month], .field select{
+    width:100%;padding:6px 8px;background:#0d1218;border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:13px;
+  }
+  .field input[type=range]{padding:0;accent-color:var(--c1);height:20px;}
+  .toggle-row{display:flex;gap:8px;}
+  .toggle-row button{flex:1;padding:7px 6px;border-radius:7px;border:1px solid var(--border);background:#0d1218;color:var(--sub);font-size:12px;cursor:pointer;transition:.15s;}
+  .toggle-row button.active{background:var(--c1);color:#04211d;border-color:var(--c1);font-weight:700;}
+  .two-col{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+  .note{font-size:11px;color:var(--muted);margin-top:6px;line-height:1.5;}
+
+  .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;}
+  .card{background:var(--panel2);border:1px solid var(--border);border-radius:var(--radius);padding:16px;border-top:3px solid var(--c1);}
+  .card.c2{border-top-color:var(--c2);} .card.c3{border-top-color:var(--c3);} .card.c4{border-top-color:var(--c4);}
+  .card h4{margin:0 0 10px;font-size:13.5px;font-weight:700;}
+  .card .metric{display:flex;justify-content:space-between;font-size:12.5px;color:var(--sub);margin:6px 0;}
+  .card .metric b{color:var(--text);font-weight:700;}
+  .card .badge{display:inline-block;margin-top:8px;padding:3px 9px;border-radius:20px;font-size:11px;font-weight:700;}
+  .badge.best{background:rgba(72,213,151,.15);color:var(--good);}
+  .badge.worst{background:rgba(245,101,101,.15);color:var(--bad);}
+
+  .panel{background:var(--panel2);border:1px solid var(--border);border-radius:var(--radius);padding:18px;margin-bottom:20px;}
+  .panel h3{margin:0 0 14px;font-size:14.5px;}
+  .chart-wrap{height:340px;}
+
+  .verdict{background:linear-gradient(135deg,#132a26,#0f1f2c);border:1px solid #1d3a34;border-radius:var(--radius);padding:20px;margin-bottom:20px;}
+  .verdict h3{margin:0 0 10px;color:var(--good);font-size:15px;}
+  .verdict p{margin:0 0 8px;font-size:13.5px;color:#cfe6de;}
+  .verdict ul{margin:6px 0 0;padding-left:18px;font-size:13px;color:#cfe6de;}
+  .verdict li{margin-bottom:4px;}
+
+  .car-status{display:flex;align-items:center;gap:14px;padding:14px;border-radius:10px;margin-bottom:10px;}
+  .car-status.ok{background:rgba(72,213,151,.08);border:1px solid rgba(72,213,151,.3);}
+  .car-status.bad{background:rgba(245,101,101,.08);border:1px solid rgba(245,101,101,.3);}
+  .car-status .dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;}
+  .car-status.ok .dot{background:var(--good);} .car-status.bad .dot{background:var(--bad);}
+
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  th,td{padding:7px 8px;text-align:right;border-bottom:1px solid var(--border);}
+  th:first-child,td:first-child{text-align:left;}
+  th{color:var(--sub);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.4px;}
+
+  .legend-row{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:12px;font-size:12px;color:var(--sub);}
+  .legend-row span{display:flex;align-items:center;gap:6px;}
+  .legend-row i{width:10px;height:10px;border-radius:3px;display:inline-block;}
+
+  .kpi-strip{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:20px;}
+  .kpi-tile{background:linear-gradient(160deg,#16222a,#0f171f);border:1px solid var(--border);border-radius:var(--radius);padding:14px 12px;text-align:center;}
+  .kpi-tile .kpi-label{font-size:10.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--sub);margin-bottom:6px;}
+  .kpi-tile .kpi-value{font-size:19px;font-weight:800;color:var(--text);line-height:1.2;}
+  .kpi-tile .kpi-sub{font-size:10.5px;color:var(--muted);margin-top:4px;}
+  .kpi-tile.hero{background:linear-gradient(160deg,#153230,#0f2420);border-color:#1f453e;}
+  .kpi-tile.hero .kpi-value{color:var(--good);}
+
+  .schedule-controls{display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap;}
+  .schedule-controls select{padding:6px 10px;background:#0d1218;border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:12.5px;}
+  .schedule-controls .toggle-row{width:auto;display:inline-flex;}
+  .schedule-controls .toggle-row button{padding:6px 14px;flex:none;}
+  .schedule-wrap{max-height:480px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;}
+  .schedule-wrap table{font-size:12px;}
+  .schedule-wrap thead th{position:sticky;top:0;background:#161d28;z-index:1;}
+  .schedule-wrap tr.year-close td{color:var(--good);font-weight:700;}
+</style>
+</head>
+<body>
+<header>
+  <h1>🏠 Home Loan Strategy Lab</h1>
+  <p>MaxGain vs Prepay vs Invest-Instead vs Never-Foreclose — with car affordability check. Every number below is editable — change anything and the whole model recomputes.</p>
+</header>
+
+<div class="layout">
+  <div class="inputs">
+
+    <div class="group">
+      <h3>Loan Parameters</h3>
+      <div class="field"><label>Loan amount <span class="val" id="v_loanAmount">₹43,00,000</span></label>
+        <input type="range" id="loanAmount" min="1500000" max="8000000" step="50000" value="4300000"></div>
+      <div class="field"><label>Interest rate <span class="val" id="v_rate">7.5%</span></label>
+        <input type="range" id="rate" min="6.5" max="10.5" step="0.05" value="7.5"></div>
+      <div class="field"><label>Tenure (years) <span class="val" id="v_tenureYears">20</span></label>
+        <input type="range" id="tenureYears" min="5" max="30" step="1" value="20"></div>
+      <div class="field"><label>Monthly OD deposit / prepay / SIP amount <span class="val" id="v_odAmount">₹50,000</span></label>
+        <input type="range" id="odAmount" min="0" max="150000" step="1000" value="50000"></div>
+      <div class="field"><label>Loan start date</label>
+        <input type="month" id="loanStartDate" value="2027-01"></div>
+      <div class="note">EMI is auto-computed and shown below. This EMI is used in all 4 scenarios — it never changes; only the tenure/closure timing changes.</div>
+    </div>
+
+    <div class="group">
+      <h3>Income</h3>
+      <div class="field"><label>Current monthly income (post-tax) <span class="val" id="v_income0">₹2,30,000</span></label>
+        <input type="range" id="income0" min="100000" max="600000" step="5000" value="230000"></div>
+      <div class="field"><label>Annual income growth <span class="val" id="v_incomeGrowth">5%</span></label>
+        <input type="range" id="incomeGrowth" min="0" max="15" step="0.5" value="5"></div>
+    </div>
+
+    <div class="group">
+      <h3>Housing</h3>
+      <div class="field"><label>Bangalore</label>
+        <div class="toggle-row">
+          <button id="btn_pg" class="active">PG (₹12k)</button>
+          <button id="btn_1bhk">1BHK + groceries</button>
+        </div>
+      </div>
+      <div class="field" id="bhk_fields" style="display:none">
+        <div class="two-col">
+          <div><label style="font-size:11.5px;color:var(--sub)">1BHK rent</label><input type="number" id="bhkRent" value="18000"></div>
+          <div><label style="font-size:11.5px;color:var(--sub)">Groceries</label><input type="number" id="bhkGroceries" value="5000"></div>
+        </div>
+      </div>
+      <div class="field"><label>Chennai rent (until loan starts) <span class="val" id="v_chennaiRent">₹14,700</span></label>
+        <input type="range" id="chennaiRent" min="0" max="40000" step="100" value="14700"></div>
+      <div class="field">
+        <label style="margin-bottom:6px;">Once loan starts</label>
+        <div class="toggle-row">
+          <button id="btn_replace" class="active">EMI replaces Chennai rent</button>
+          <button id="btn_keep">Keep paying both</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="group">
+      <h3>Other fixed monthly expenses</h3>
+      <div class="two-col">
+        <div><label style="font-size:11.5px;color:var(--sub)">Jio</label><input type="number" id="e_jio" value="2000"></div>
+        <div><label style="font-size:11.5px;color:var(--sub)">Airtel</label><input type="number" id="e_airtel" value="640"></div>
+        <div><label style="font-size:11.5px;color:var(--sub)">Term insurance</label><input type="number" id="e_term" value="2457"></div>
+        <div><label style="font-size:11.5px;color:var(--sub)">Medicine</label><input type="number" id="e_med" value="8000"></div>
+        <div><label style="font-size:11.5px;color:var(--sub)">Jewel</label><input type="number" id="e_jewel" value="5000"></div>
+        <div><label style="font-size:11.5px;color:var(--sub)">Misc (2mo avg)</label><input type="number" id="e_misc2" value="2000"></div>
+        <div><label style="font-size:11.5px;color:var(--sub)">Udemy</label><input type="number" id="e_udemy" value="840"></div>
+        <div><label style="font-size:11.5px;color:var(--sub)">ChatGPT</label><input type="number" id="e_gpt" value="400"></div>
+        <div><label style="font-size:11.5px;color:var(--sub)">Claude Pro</label><input type="number" id="e_claude" value="2000"></div>
+        <div><label style="font-size:11.5px;color:var(--sub)">Maintenance</label><input type="number" id="e_maint" value="2000"></div>
+        <div><label style="font-size:11.5px;color:var(--sub)">Misc</label><input type="number" id="e_misc" value="5000"></div>
+      </div>
+      <div class="field" style="margin-top:8px;"><label>Expense inflation / yr <span class="val" id="v_expInflation">5%</span></label>
+        <input type="range" id="expInflation" min="0" max="10" step="0.5" value="5"></div>
+    </div>
+
+    <div class="group">
+      <h3>Existing investments</h3>
+      <div class="field"><label>Index fund SIP <span class="val" id="v_sipIndex">₹11,650</span></label>
+        <input type="range" id="sipIndex" min="0" max="50000" step="500" value="11650"></div>
+      <div class="field"><label>US ETF SIP <span class="val" id="v_sipETF">₹10,000</span></label>
+        <input type="range" id="sipETF" min="0" max="50000" step="500" value="10000"></div>
+      <div class="field"><label>Current portfolio value <span class="val" id="v_currentPortfolio">₹23,63,766</span></label>
+        <input type="range" id="currentPortfolio" min="0" max="10000000" step="10000" value="2363766"></div>
+      <div class="field"><label>Growth-investment return / yr <span class="val" id="v_investReturn">10%</span></label>
+        <input type="range" id="investReturn" min="4" max="16" step="0.5" value="10"></div>
+      <div class="field"><label>Safe/idle-cash return / yr <span class="val" id="v_safeReturn">6.5%</span></label>
+        <input type="range" id="safeReturn" min="2" max="9" step="0.5" value="6.5"></div>
+      <div class="field"><label>Reserve/liquid-cash return / yr <span class="val" id="v_reserveReturn">6%</span></label>
+        <input type="range" id="reserveReturn" min="2" max="9" step="0.5" value="6"></div>
+    </div>
+
+    <div class="group">
+      <h3>Car purchase</h3>
+      <div class="field"><label>Car cost <span class="val" id="v_carCost">₹15,00,000</span></label>
+        <input type="range" id="carCost" min="500000" max="3000000" step="50000" value="1500000"></div>
+      <div class="field"><label>Target: months after loan starts <span class="val" id="v_carMonth">12</span></label>
+        <input type="range" id="carMonth" min="0" max="24" step="1" value="12"></div>
+    </div>
+
+    <div class="group">
+      <h3>Horizon</h3>
+      <div class="field"><label>Years to project (from today) <span class="val" id="v_horizonYears">20</span></label>
+        <input type="range" id="horizonYears" min="5" max="25" step="1" value="20"></div>
+    </div>
+
+  </div>
+
+  <div class="main">
+    <div class="kpi-strip" id="kpiStrip"></div>
+
+    <div class="cards" id="cards"></div>
+
+    <div class="verdict" id="verdict"></div>
+
+    <div class="panel">
+      <h3>Net worth over time — Portfolio + Reserve + OD balance − Loan outstanding</h3>
+      <div class="legend-row">
+        <span><i style="background:var(--c1)"></i>MaxGain, foreclose early</span>
+        <span><i style="background:var(--c2)"></i>Normal loan + direct prepay</span>
+        <span><i style="background:var(--c3)"></i>Normal loan, invest ₹ instead</span>
+        <span><i style="background:var(--c4)"></i>MaxGain, never foreclose</span>
+      </div>
+      <div class="chart-wrap"><canvas id="chartNW"></canvas></div>
+    </div>
+
+    <div class="panel">
+      <h3>Loan balance vs OD balance — MaxGain (foreclose) vs Never-foreclose</h3>
+      <div class="chart-wrap"><canvas id="chartLoan"></canvas></div>
+    </div>
+
+    <div class="panel">
+      <h3>🚗 Car affordability — ₹<span id="carCostLabel"></span> at month <span id="carMonthLabel"></span> after loan start</h3>
+      <div id="carStatus"></div>
+      <table id="carTable"></table>
+    </div>
+
+    <div class="panel">
+      <h3>Scenario comparison table</h3>
+      <table id="compareTable">
+        <thead><tr><th>Metric</th><th>MaxGain foreclose</th><th>Direct prepay</th><th>Invest instead</th><th>MaxGain never-foreclose</th><th>Baseline (do nothing extra)</th></tr></thead>
+        <tbody id="compareBody"></tbody>
+      </table>
+    </div>
+
+    <div class="panel">
+      <h3>Amortization schedule</h3>
+      <div class="schedule-controls">
+        <select id="scheduleScenario">
+          <option value="maxgain_foreclose">MaxGain, Foreclose Early</option>
+          <option value="prepay">Normal Loan + Direct Prepay</option>
+          <option value="invest_instead">Normal Loan, Invest ₹ Instead</option>
+          <option value="maxgain_never_foreclose">MaxGain, Never Foreclose</option>
+          <option value="baseline_plain">Baseline — plain EMI, no prepay/invest</option>
+        </select>
+        <div class="toggle-row">
+          <button id="btn_yearly" class="active">Yearly</button>
+          <button id="btn_monthly">Monthly</button>
+        </div>
+        <span class="note" style="margin:0;">Monthly view is scrollable — loan is long.</span>
+      </div>
+      <div class="schedule-wrap"><table id="scheduleTable"></table></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+// ---------- state for toggles ----------
+let housingMode = 'pg'; // 'pg' | 'bhk'
+let chennaiMode = 'replace'; // 'replace' | 'keep'
+
+$('btn_pg').onclick = () => { housingMode='pg'; $('btn_pg').classList.add('active'); $('btn_1bhk').classList.remove('active'); $('bhk_fields').style.display='none'; compute(); };
+$('btn_1bhk').onclick = () => { housingMode='bhk'; $('btn_1bhk').classList.add('active'); $('btn_pg').classList.remove('active'); $('bhk_fields').style.display='block'; compute(); };
+$('btn_replace').onclick = () => { chennaiMode='replace'; $('btn_replace').classList.add('active'); $('btn_keep').classList.remove('active'); compute(); };
+$('btn_keep').onclick = () => { chennaiMode='keep'; $('btn_keep').classList.add('active'); $('btn_replace').classList.remove('active'); compute(); };
+
+// ---------- formatting ----------
+function fmtINR(n){
+  n = Math.round(n);
+  const neg = n < 0; n = Math.abs(n);
+  const s = n.toString();
+  let last3 = s.substring(s.length-3);
+  let other = s.substring(0, s.length-3);
+  if (other !== '') last3 = ',' + last3;
+  const formatted = other.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + last3;
+  return (neg?'-':'') + '₹' + formatted;
+}
+function fmtLakh(n){
+  const cr = n/10000000, l = n/100000;
+  if (Math.abs(n) >= 10000000) return (cr).toFixed(2) + ' Cr';
+  return (l).toFixed(1) + ' L';
+}
+function monthLabel(baseDate, offset){
+  const d = new Date(baseDate); d.setMonth(d.getMonth()+offset);
+  return d.toLocaleDateString('en-IN', {month:'short', year:'numeric'});
+}
+
+// ---------- live label updates ----------
+const sliderIds = ['loanAmount','rate','tenureYears','odAmount','income0','incomeGrowth','chennaiRent',
+  'sipIndex','sipETF','currentPortfolio','investReturn','safeReturn','reserveReturn','carCost','carMonth','horizonYears','expInflation'];
+sliderIds.forEach(id => {
+  $(id).addEventListener('input', () => { updateLabels(); compute(); });
+});
+['e_jio','e_airtel','e_term','e_med','e_jewel','e_misc2','e_udemy','e_gpt','e_claude','e_maint','e_misc','bhkRent','bhkGroceries','loanStartDate'].forEach(id=>{
+  $(id).addEventListener('input', compute);
+  $(id).addEventListener('change', compute);
+});
+
+function updateLabels(){
+  $('v_loanAmount').textContent = fmtINR($('loanAmount').value);
+  $('v_rate').textContent = $('rate').value + '%';
+  $('v_tenureYears').textContent = $('tenureYears').value;
+  $('v_odAmount').textContent = fmtINR($('odAmount').value);
+  $('v_income0').textContent = fmtINR($('income0').value);
+  $('v_incomeGrowth').textContent = $('incomeGrowth').value + '%';
+  $('v_chennaiRent').textContent = fmtINR($('chennaiRent').value);
+  $('v_sipIndex').textContent = fmtINR($('sipIndex').value);
+  $('v_sipETF').textContent = fmtINR($('sipETF').value);
+  $('v_currentPortfolio').textContent = fmtINR($('currentPortfolio').value);
+  $('v_investReturn').textContent = $('investReturn').value + '%';
+  $('v_safeReturn').textContent = $('safeReturn').value + '%';
+  $('v_reserveReturn').textContent = $('reserveReturn').value + '%';
+  $('v_carCost').textContent = fmtINR($('carCost').value);
+  $('v_carMonth').textContent = $('carMonth').value;
+  $('v_horizonYears').textContent = $('horizonYears').value;
+  $('v_expInflation').textContent = $('expInflation').value + '%';
+}
+
+// ---------- engine ----------
+function emiCalc(P, annualRate, months){
+  const r = annualRate/1200;
+  return P*r*Math.pow(1+r,months)/(Math.pow(1+r,months)-1);
+}
+
+function simulate(cfg, scenario){
+  const r = cfg.rate/1200;
+  const EMI = emiCalc(cfg.loanAmount, cfg.rate, cfg.tenureMonths);
+  const investR = cfg.investReturnPct/1200;
+  const safeR = cfg.safeReturnPct/1200;
+  const reserveR = cfg.reserveReturnPct/1200;
+  const infl = cfg.expInflationPct/100;
+
+  let bal = cfg.loanAmount, od = 0;
+  let portfolio = cfg.currentPortfolio;
+  let reserve = 0;
+  let safeBucket = 0;
+  let loanClosed = false, closureMonth = null;
+  let carBought = false, carBoughtMonth = null;
+  let totalInterest = 0;
+  const series = [];
+
+  for (let m=1; m<=cfg.horizonMonths; m++){
+    const yearIdx = Math.floor((m-1)/12);
+    const income = cfg.income0 * Math.pow(1+cfg.incomeGrowthPct/100, yearIdx);
+    const inflFactor = Math.pow(1+infl, yearIdx);
+    const monthsSinceLoanStart = m - cfg.loanStartMonth;
+    const loanActive = monthsSinceLoanStart >= 0;
+
+    const housing = (cfg.bangaloreHousing + ((loanActive && cfg.chennaiReplacedAtLoan) ? 0 : cfg.chennaiRent)) * inflFactor;
+    const otherFixed = cfg.otherFixed * inflFactor;
+
+    let emiPaid=0, fiftyKFlow=0, freedCashToInvest=0, freedCashToSafe=0;
+    let interestThisMonth=0, principalThisMonth=0, odDepositThisMonth=0, prepayThisMonth=0;
+
+    if (loanActive && !loanClosed){
+      const netBal = Math.max(bal-od, 0);
+      const interest = netBal*r;
+      let principal = EMI - interest;
+      if (principal > bal) principal = bal;
+      bal -= principal;
+      totalInterest += interest;
+      emiPaid = EMI;
+      interestThisMonth = interest;
+      principalThisMonth = principal;
+
+      if (scenario==='maxgain_foreclose'){
+        od += cfg.odAmount; fiftyKFlow = cfg.odAmount; odDepositThisMonth = cfg.odAmount;
+        if (od >= bal && bal > 0){ const excess = od-bal; bal=0; reserve += excess; }
+      } else if (scenario==='prepay'){
+        bal -= cfg.odAmount;
+        if (bal < 0){ reserve += -bal; bal = 0; }
+        fiftyKFlow = cfg.odAmount; prepayThisMonth = cfg.odAmount;
+      } else if (scenario==='invest_instead'){
+        portfolio += cfg.odAmount; fiftyKFlow = cfg.odAmount;
+      } else if (scenario==='maxgain_never_foreclose'){
+        od += cfg.odAmount; fiftyKFlow = cfg.odAmount; odDepositThisMonth = cfg.odAmount;
+      } else if (scenario==='baseline_plain'){
+        // no extra OD/prepay/invest flow at all — just the EMI
+      }
+      if (bal <= 0.5){ bal = 0; loanClosed = true; closureMonth = m; }
+    } else if (loanActive && loanClosed){
+      if (scenario==='maxgain_foreclose' || scenario==='prepay'){
+        freedCashToInvest = EMI + cfg.odAmount;
+      } else if (scenario==='maxgain_never_foreclose'){
+        freedCashToSafe = cfg.odAmount;
+        freedCashToInvest = EMI;
+      } else if (scenario==='invest_instead'){
+        fiftyKFlow = cfg.odAmount;
+      } else if (scenario==='baseline_plain'){
+        freedCashToInvest = EMI;
+      }
+    }
+
+    portfolio += cfg.baselineSIP + freedCashToInvest;
+    portfolio *= (1+investR);
+
+    safeBucket += freedCashToSafe;
+    safeBucket *= (1+safeR);
+
+    const committedFlow = emiPaid + fiftyKFlow;
+    const residual = income - otherFixed - housing - cfg.baselineSIP - committedFlow;
+    reserve += residual;
+    reserve *= (1+reserveR);
+
+    if (!carBought && loanActive && monthsSinceLoanStart >= cfg.carMonth){
+      if (reserve >= cfg.carCost){ reserve -= cfg.carCost; carBought = true; carBoughtMonth = m; }
+    }
+
+    const odAsset = bal > 0 ? od : 0;
+    const netWorth = portfolio + reserve + odAsset + safeBucket - bal;
+    series.push({m, bal, od, odAsset, portfolio, reserve, safeBucket, netWorth, income, residual,
+      emiPaid, interestThisMonth, principalThisMonth, odDepositThisMonth, prepayThisMonth, cumInterest: totalInterest});
+  }
+
+  return {series, EMI, totalInterest, closureMonth, carBought, carBoughtMonth, final: series[series.length-1]};
+}
+
+function buildConfig(){
+  const loanAmount = +$('loanAmount').value;
+  const rate = +$('rate').value;
+  const tenureMonths = +$('tenureYears').value * 12;
+  const odAmount = +$('odAmount').value;
+  const [ly, lm] = $('loanStartDate').value.split('-').map(Number);
+  const today = new Date();
+  const loanDate = new Date(ly, lm-1, 1);
+  const todayFirst = new Date(today.getFullYear(), today.getMonth(), 1);
+  let loanStartMonth = (loanDate.getFullYear()-todayFirst.getFullYear())*12 + (loanDate.getMonth()-todayFirst.getMonth());
+  if (loanStartMonth < 0) loanStartMonth = 0;
+
+  const income0 = +$('income0').value;
+  const incomeGrowthPct = +$('incomeGrowth').value;
+
+  const bangaloreHousing = housingMode==='pg' ? 12000 : (+$('bhkRent').value + +$('bhkGroceries').value);
+  const chennaiRent = +$('chennaiRent').value;
+  const chennaiReplacedAtLoan = chennaiMode==='replace';
+
+  const otherFixed = +$('e_jio').value + +$('e_airtel').value + +$('e_term').value + +$('e_med').value +
+    +$('e_jewel').value + +$('e_misc2').value + +$('e_udemy').value + +$('e_gpt').value + +$('e_claude').value +
+    +$('e_maint').value + +$('e_misc').value;
+
+  const baselineSIP = +$('sipIndex').value + +$('sipETF').value;
+  const currentPortfolio = +$('currentPortfolio').value;
+  const investReturnPct = +$('investReturn').value;
+  const safeReturnPct = +$('safeReturn').value;
+  const reserveReturnPct = +$('reserveReturn').value;
+  const expInflationPct = +$('expInflation').value;
+
+  const carCost = +$('carCost').value;
+  const carMonth = +$('carMonth').value;
+  const horizonYears = +$('horizonYears').value;
+  const horizonMonths = horizonYears*12;
+
+  return {loanAmount, rate, tenureMonths, odAmount, loanStartMonth, income0, incomeGrowthPct,
+    bangaloreHousing, chennaiRent, chennaiReplacedAtLoan, otherFixed, baselineSIP, currentPortfolio,
+    investReturnPct, safeReturnPct, reserveReturnPct, expInflationPct, carCost, carMonth, horizonMonths,
+    _loanDate: loanDate, _today: todayFirst};
+}
+
+let chartNW, chartLoan;
+const SCENARIOS = [
+  {key:'maxgain_foreclose', label:'MaxGain, Foreclose Early', color:'#4fd1c5', cls:'c1'},
+  {key:'prepay', label:'Normal Loan + Direct Prepay', color:'#f6ad55', cls:'c2'},
+  {key:'invest_instead', label:'Normal Loan, Invest ₹ Instead', color:'#7c9dfc', cls:'c3'},
+  {key:'maxgain_never_foreclose', label:'MaxGain, Never Foreclose', color:'#f56565', cls:'c4'},
+];
+
+let lastResults = null, lastCfg = null;
+
+function compute(){
+  const cfg = buildConfig();
+  const results = {};
+  SCENARIOS.forEach(s => { results[s.key] = simulate(Object.assign({}, cfg), s.key); });
+  results.baseline_plain = simulate(Object.assign({}, cfg), 'baseline_plain');
+
+  lastResults = results; lastCfg = cfg;
+
+  renderKPI(cfg, results);
+  renderCards(cfg, results);
+  renderVerdict(cfg, results);
+  renderCharts(cfg, results);
+  renderCarPanel(cfg, results);
+  renderCompareTable(cfg, results);
+  renderSchedule(cfg, results);
+}
+
+function renderKPI(cfg, results){
+  // recommended = highest net worth among the 4 actionable scenarios
+  let best = SCENARIOS[0].key;
+  SCENARIOS.forEach(s => { if (results[s.key].final.netWorth > results[best].final.netWorth) best = s.key; });
+  const bestLabel = SCENARIOS.find(s=>s.key===best).label;
+  const bestRes = results[best];
+  const baseline = results.baseline_plain;
+
+  const interestSaved = baseline.totalInterest - bestRes.totalInterest;
+  const netWorthUplift = bestRes.final.netWorth - baseline.final.netWorth;
+  const yearsSaved = baseline.closureMonth && bestRes.closureMonth ? (baseline.closureMonth - bestRes.closureMonth)/12 :
+    (cfg.tenureMonths - (bestRes.closureMonth||cfg.tenureMonths))/12;
+  const carDate = bestRes.carBought ? monthLabel(cfg._today, bestRes.carBoughtMonth) : '—';
+
+  const tiles = [
+    {label:'Recommended path', value: bestLabel, sub:'highest net worth', hero:true},
+    {label:'Debt-free by', value: bestRes.closureMonth ? monthLabel(cfg._today, bestRes.closureMonth) : 'End of tenure', sub: yearsSaved>0 ? `${yearsSaved.toFixed(1)} yrs earlier than plain EMI` : ''},
+    {label:'Total interest paid', value: fmtLakh(bestRes.totalInterest), sub: `vs ${fmtLakh(baseline.totalInterest)} baseline`},
+    {label:'Interest saved', value: fmtLakh(interestSaved), sub:'vs plain EMI, no prepay'},
+    {label:'Net worth @ horizon', value: fmtLakh(bestRes.final.netWorth), sub:`${cfg.horizonMonths/12} yr projection`},
+    {label:'Car fund ready', value: carDate, sub:`target ₹${(cfg.carCost/100000).toFixed(1)}L`},
+  ];
+
+  $('kpiStrip').innerHTML = tiles.map(t => `
+    <div class="kpi-tile ${t.hero?'hero':''}">
+      <div class="kpi-label">${t.label}</div>
+      <div class="kpi-value" style="${t.hero?'font-size:15px;':''}">${t.value}</div>
+      <div class="kpi-sub">${t.sub}</div>
+    </div>`).join('');
+}
+
+// ---------- schedule ----------
+let scheduleView = 'yearly';
+$('btn_yearly').onclick = () => { scheduleView='yearly'; $('btn_yearly').classList.add('active'); $('btn_monthly').classList.remove('active'); if(lastResults) renderSchedule(lastCfg, lastResults); };
+$('btn_monthly').onclick = () => { scheduleView='monthly'; $('btn_monthly').classList.add('active'); $('btn_yearly').classList.remove('active'); if(lastResults) renderSchedule(lastCfg, lastResults); };
+$('scheduleScenario').addEventListener('change', () => { if(lastResults) renderSchedule(lastCfg, lastResults); });
+
+function renderSchedule(cfg, results){
+  const key = $('scheduleScenario').value;
+  const res = results[key];
+  const series = res.series.filter(pt => pt.m >= cfg.loanStartMonth);
+  let html = '';
+
+  if (scheduleView === 'monthly'){
+    html += '<thead><tr><th>Month</th><th>EMI</th><th>Interest</th><th>Principal</th><th>OD deposit</th><th>Prepay</th><th>Loan balance</th><th>OD balance</th><th>Cum. interest</th></tr></thead><tbody>';
+    series.forEach(pt => {
+      const closed = pt.bal <= 0 && (pt.principalThisMonth>0 || pt.prepayThisMonth>0 || pt.m===res.closureMonth);
+      html += `<tr class="${pt.m===res.closureMonth?'year-close':''}"><td>${monthLabel(cfg._today, pt.m)}</td><td>${fmtINR(pt.emiPaid)}</td><td>${fmtINR(pt.interestThisMonth)}</td><td>${fmtINR(pt.principalThisMonth)}</td><td>${fmtINR(pt.odDepositThisMonth)}</td><td>${fmtINR(pt.prepayThisMonth)}</td><td>${fmtINR(pt.bal)}</td><td>${fmtINR(pt.od)}</td><td>${fmtINR(pt.cumInterest)}</td></tr>`;
+    });
+    html += '</tbody>';
+  } else {
+    html += '<thead><tr><th>Year</th><th>EMI paid</th><th>Interest paid</th><th>Principal paid</th><th>OD deposited</th><th>Prepaid</th><th>Closing loan balance</th><th>Closing OD balance</th><th>Cum. interest</th></tr></thead><tbody>';
+    for (let y=0; y*12 < series.length; y++){
+      const chunk = series.slice(y*12, y*12+12);
+      if (!chunk.length) break;
+      const emiSum = chunk.reduce((a,p)=>a+p.emiPaid,0);
+      const intSum = chunk.reduce((a,p)=>a+p.interestThisMonth,0);
+      const prinSum = chunk.reduce((a,p)=>a+p.principalThisMonth,0);
+      const odSum = chunk.reduce((a,p)=>a+p.odDepositThisMonth,0);
+      const prepaySum = chunk.reduce((a,p)=>a+p.prepayThisMonth,0);
+      const last = chunk[chunk.length-1];
+      const closedThisYear = chunk.some(p => p.m === res.closureMonth);
+      html += `<tr class="${closedThisYear?'year-close':''}"><td>${monthLabel(cfg._today, chunk[0].m)} – ${monthLabel(cfg._today, last.m)}</td><td>${fmtINR(emiSum)}</td><td>${fmtINR(intSum)}</td><td>${fmtINR(prinSum)}</td><td>${fmtINR(odSum)}</td><td>${fmtINR(prepaySum)}</td><td>${fmtINR(last.bal)}</td><td>${fmtINR(last.od)}</td><td>${fmtINR(last.cumInterest)}</td></tr>`;
+      if (last.bal <= 0 && res.closureMonth) break;
+    }
+    html += '</tbody>';
+  }
+  $('scheduleTable').innerHTML = html;
+}
+
+function renderCards(cfg, results){
+  const finals = SCENARIOS.map(s => results[s.key].final.netWorth);
+  const best = Math.max(...finals), worst = Math.min(...finals);
+  let html = '';
+  SCENARIOS.forEach(s => {
+    const res = results[s.key];
+    const nw = res.final.netWorth;
+    const closureLabel = res.closureMonth ? monthLabel(cfg._today, res.closureMonth) : 'Full tenure';
+    const tag = nw===best ? '<span class="badge best">Highest net worth</span>' : (nw===worst ? '<span class="badge worst">Lowest net worth</span>' : '');
+    html += `<div class="card ${s.cls}">
+      <h4>${s.label}</h4>
+      <div class="metric"><span>Debt-free by</span><b>${closureLabel}</b></div>
+      <div class="metric"><span>Total interest paid</span><b>${fmtLakh(res.totalInterest)}</b></div>
+      <div class="metric"><span>Net worth @ horizon</span><b>${fmtLakh(nw)}</b></div>
+      <div class="metric"><span>Car affordable?</span><b>${res.carBought ? '✅ ' + monthLabel(cfg._today, res.carBoughtMonth) : '❌ not by target'}</b></div>
+      ${tag}
+    </div>`;
+  });
+  $('cards').innerHTML = html;
+}
+
+function renderVerdict(cfg, results){
+  const mg = results.maxgain_foreclose, pp = results.prepay, inv = results.invest_instead, nf = results.maxgain_never_foreclose;
+  const emi = mg.EMI;
+  const diffMgVsInv = mg.final.netWorth - inv.final.netWorth;
+  const diffMgVsNf = mg.final.netWorth - nf.final.netWorth;
+  const diffMgVsPp = mg.final.netWorth - pp.final.netWorth;
+  const horizonYears = cfg.horizonMonths/12;
+
+  let html = `<h3>Verdict, based on your current inputs</h3>`;
+  html += `<p>Your EMI works out to <b>${fmtINR(emi)}</b>/month on a ${fmtLakh(cfg.loanAmount)} loan at ${cfg.rate}%.</p>`;
+
+  html += `<ul>`;
+  html += `<li><b>MaxGain-foreclose and direct-prepay land almost identically</b> — both close the loan around <b>${monthLabel(cfg._today, mg.closureMonth)}</b>, with total interest paid of ~${fmtLakh(mg.totalInterest)} either way, versus ~${fmtLakh(inv.totalInterest)} if you stretch to the full tenure. The real difference between MaxGain and prepay isn't the math, it's <b>liquidity</b>: OD money is withdrawable any time (useful for your car / emergencies); a direct prepayment is gone into the house forever.</li>`;
+
+  if (diffMgVsInv > 0){
+    html += `<li><b>Paying off aggressively beats "invest the ₹${(cfg.odAmount/1000).toFixed(0)}k/month instead" by ~${fmtLakh(diffMgVsInv)}</b> over ${horizonYears} years in this model — even though your assumed investment return (${cfg.investReturnPct}%) is higher than your loan rate (${cfg.rate}%). This happens because closing the loan early frees up your <i>full</i> EMI + OD amount (₹${Math.round((emi+cfg.odAmount)/1000)}k/month) to compound at ${cfg.investReturnPct}% for the rest of the horizon, instead of only ₹${(cfg.odAmount/1000).toFixed(0)}k/month compounding while the EMI is a dead cost the whole time.</li>`;
+  } else {
+    html += `<li><b>"Invest instead" edges ahead by ~${fmtLakh(-diffMgVsInv)}</b> over ${horizonYears} years — with your current assumed return of ${cfg.investReturnPct}% vs a ${cfg.rate}% loan rate, staying invested compounds harder than the guaranteed interest savings. This is the classic debt-vs-invest trade — remember this assumes ${cfg.investReturnPct}% is achieved reliably every year, which equities don't guarantee.</li>`;
+  }
+
+  html += `<li><b>Never foreclosing costs you ~${fmtLakh(diffMgVsNf)}</b> vs foreclosing the moment your OD balance covers the outstanding principal. Your OD balance crosses the loan balance around month ${mg.closureMonth}, but if you never formally close it, the loan doesn't zero out on its own until roughly month ${nf.closureMonth === null ? '—' : nf.closureMonth} (natural amortisation only, since your EMI stays fixed). Every rupee you deposit after the crossover point earns <i>nothing</i> extra — it's just sitting there. The fix: once OD ≥ balance, either foreclose or redirect that ₹${(cfg.odAmount/1000).toFixed(0)}k/month into growth investments instead of continuing to park it in the OD account.</li>`;
+
+  html += `</ul>`;
+
+  html += `<p style="margin-top:10px;"><b>On the car:</b> ${SCENARIOS.map(s=>results[s.key]).every(r=>r.carBought) ? `A ₹${(cfg.carCost/100000).toFixed(1)}L car is affordable by your target month in every scenario` : `A ₹${(cfg.carCost/100000).toFixed(1)}L car is affordable in some but not all scenarios by your target month`} — check the affordability panel below for the exact month it becomes fundable purely from surplus cash (not touching your long-term portfolio).</p>`;
+
+  html += `<p style="margin-top:8px;color:#8ea0b8;font-size:12px;">Caveats: this assumes your income/expense numbers hold, no job gaps, no medical/family shocks, and that ${cfg.investReturnPct}% equity returns and ${cfg.expInflationPct}% expense inflation are realistic averages — real markets are lumpy, not smooth lines. Treat this as directional, not a guarantee.</p>`;
+
+  $('verdict').innerHTML = html;
+}
+
+function renderCharts(cfg, results){
+  const labels = results.maxgain_foreclose.series.map(pt => monthLabel(cfg._today, pt.m));
+  const step = Math.max(1, Math.floor(labels.length/40));
+  const sampledLabels = labels.filter((_,i)=>i%step===0);
+
+  const dsNW = SCENARIOS.map(s => ({
+    label: s.label,
+    data: results[s.key].series.filter((_,i)=>i%step===0).map(pt => Math.round(pt.netWorth/100000)),
+    borderColor: s.color, backgroundColor: s.color, tension:0.25, pointRadius:0, borderWidth:2.5,
+  }));
+
+  if (chartNW) chartNW.destroy();
+  chartNW = new Chart($('chartNW'), {
+    type:'line',
+    data:{labels: sampledLabels, datasets: dsNW},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      interaction:{mode:'index', intersect:false},
+      plugins:{ legend:{display:false}, tooltip:{callbacks:{label: c => c.dataset.label + ': ₹' + c.parsed.y + 'L'}} },
+      scales:{
+        x:{ticks:{color:'#8ea0b8', maxTicksLimit:10}, grid:{color:'#1c2430'}},
+        y:{ticks:{color:'#8ea0b8', callback:v=>'₹'+v+'L'}, grid:{color:'#1c2430'}}
+      }
+    }
+  });
+
+  const mgSeries = results.maxgain_foreclose.series.filter((_,i)=>i%step===0);
+  const nfSeries = results.maxgain_never_foreclose.series.filter((_,i)=>i%step===0);
+  if (chartLoan) chartLoan.destroy();
+  chartLoan = new Chart($('chartLoan'), {
+    type:'line',
+    data:{
+      labels: sampledLabels,
+      datasets:[
+        {label:'Loan balance (foreclose)', data: mgSeries.map(p=>Math.round(p.bal/100000)), borderColor:'#4fd1c5', borderWidth:2, pointRadius:0, borderDash:[]},
+        {label:'OD balance (foreclose)', data: mgSeries.map(p=>Math.round(p.od/100000)), borderColor:'#4fd1c5', borderWidth:1.5, pointRadius:0, borderDash:[5,4]},
+        {label:'Loan balance (never foreclose)', data: nfSeries.map(p=>Math.round(p.bal/100000)), borderColor:'#f56565', borderWidth:2, pointRadius:0},
+        {label:'OD balance (never foreclose)', data: nfSeries.map(p=>Math.round(p.od/100000)), borderColor:'#f56565', borderWidth:1.5, pointRadius:0, borderDash:[5,4]},
+      ]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      interaction:{mode:'index', intersect:false},
+      plugins:{ legend:{labels:{color:'#8ea0b8', boxWidth:14, font:{size:11}}}, tooltip:{callbacks:{label: c => c.dataset.label + ': ₹' + c.parsed.y + 'L'}} },
+      scales:{
+        x:{ticks:{color:'#8ea0b8', maxTicksLimit:10}, grid:{color:'#1c2430'}},
+        y:{ticks:{color:'#8ea0b8', callback:v=>'₹'+v+'L'}, grid:{color:'#1c2430'}}
+      }
+    }
+  });
+}
+
+function renderCarPanel(cfg, results){
+  $('carCostLabel').textContent = (cfg.carCost/100000).toFixed(1)+'L';
+  $('carMonthLabel').textContent = monthLabel(cfg._today, cfg.loanStartMonth + cfg.carMonth);
+
+  let statusHtml = '';
+  SCENARIOS.forEach(s => {
+    const r = results[s.key];
+    const ok = r.carBought;
+    statusHtml += `<div class="car-status ${ok?'ok':'bad'}"><div class="dot"></div><div>
+      <b>${s.label}:</b> ${ok ? `Affordable — reserve crosses ₹${(cfg.carCost/100000).toFixed(1)}L by ${monthLabel(cfg._today, r.carBoughtMonth)}` : 'Not affordable from surplus cash by target month — consider delaying, part-funding from portfolio, or a small car loan'}
+    </div></div>`;
+  });
+  $('carStatus').innerHTML = statusHtml;
+
+  // table of reserve buildup for maxgain_foreclose scenario, first 24 months after loan start
+  const mg = results.maxgain_foreclose.series;
+  let rows = '<thead><tr><th>Month</th><th>Income</th><th>Residual surplus</th><th>Reserve balance</th></tr></thead><tbody>';
+  const startIdx = cfg.loanStartMonth;
+  for (let i=startIdx; i<Math.min(startIdx+25, mg.length); i+=3){
+    const pt = mg[i];
+    rows += `<tr><td>${monthLabel(cfg._today, pt.m)}</td><td>${fmtINR(pt.income)}</td><td>${fmtINR(pt.residual)}</td><td>${fmtINR(pt.reserve)}</td></tr>`;
+  }
+  rows += '</tbody>';
+  $('carTable').innerHTML = rows;
+}
+
+function renderCompareTable(cfg, results){
+  const rows = [
+    ['Debt-free date', s=>results[s].closureMonth ? monthLabel(cfg._today, results[s].closureMonth) : `Full tenure (${monthLabel(cfg._today, cfg.loanStartMonth + cfg.tenureMonths)})`],
+    ['Total interest paid', s=>fmtINR(results[s].totalInterest)],
+    ['EMI', s=>fmtINR(results[s].EMI)],
+    ['Net worth at horizon', s=>fmtINR(results[s].final.netWorth)],
+    ['Investment portfolio at horizon', s=>fmtINR(results[s].final.portfolio)],
+    ['Reserve (liquid cash) at horizon', s=>fmtINR(results[s].final.reserve)],
+    ['Car bought?', s=>results[s].carBought ? ('Yes, ' + monthLabel(cfg._today, results[s].carBoughtMonth)) : 'No'],
+  ];
+  const allKeys = SCENARIOS.map(s=>s.key).concat(['baseline_plain']);
+  let html = '';
+  rows.forEach(([label, fn]) => {
+    html += `<tr><td>${label}</td>`;
+    allKeys.forEach(k => html += `<td>${fn(k)}</td>`);
+    html += '</tr>';
+  });
+  $('compareBody').innerHTML = html;
+}
+
+updateLabels();
+compute();
+</script>
+</body>
+</html>
